@@ -1000,6 +1000,13 @@ function planEditor(c){
 /* ---------- Alerte retards ---------- */
 function showAlert(title,html){$("#alertT").textContent=title;$("#alertM").innerHTML=html;$("#alertBox").hidden=false;$("#alertOk").focus()}
 document.addEventListener("click",e=>{if(e.target.id==="alertOk"||e.target.id==="alertBox")$("#alertBox").hidden=true});
+/* Cahier complet (✓) dans deux séances sans « دروس ناقصة » entre elles : les séances intermédiaires où l'élève
+   était présent et sans remarque sur le cahier passent automatiquement à « complet ». (« غير متوفر » est conservé.) */
+function cahFill(c,sid,key=dk()){const K=sessKeys(c).map(x=>x.k),i=K.indexOf(key);if(i<0)return 0;let n=0;
+  const walk=st=>{const todo=[];for(let j=i+st;j>=0&&j<K.length;j+=st){const d=S.days[K[j]]||{},m=(d.marks||{})[sid]||{};
+      if(m.cah==="ok"){todo.forEach(k=>{const dd=S.days[k]=S.days[k]||{marks:{}};dd.marks=dd.marks||{};dd.marks[sid]={p:"P",ex:0,nex:0,plus:0,minus:0,...(dd.marks[sid]||{}),cah:"ok"};queueDay(S.cid,k);n++});return}
+      if(m.cah==="inc")return;if((m.p||"P")!=="A"&&!m.cah)todo.push(K[j])}};
+  walk(-1);walk(1);return n}
 function cahCheck(c,sid){const st=(c.students||[]).find(x=>x.id===sid);if(!st)return;
   const L=sessKeys(c).filter(x=>(((S.days[x.k]||{}).marks||{})[sid]||{}).cah==="abs");const n=L.length;
   if(n<3||n%3)return;
@@ -2940,7 +2947,7 @@ document.addEventListener("click",async e=>{
     c.seats=seats;await saveClass(c);toast(loose.length?`${n} placé(s), ${loose.length} sans place : ajoutez des tables`:`${n} élève(s) placé(s)`);return render()}
   if(a==="clearSeats"){c.seats={};S.edSeat=null;await saveClass(c);toast("Plan vidé");return render()}
   if(a==="pres"){const p=mark(id).p||"P",np=p==="P"?"A":p==="A"?"R":"P";setMark(id,{p:np});render();if(np==="R")lateCheck(c,id);return}
-  if(a==="cah"){const o=["","ok","abs","inc"];const cur=mark(id).cah||"";const nv=o[(o.indexOf(cur)+1)%4];setMark(id,{cah:nv});render();if(nv==="abs")cahCheck(c,id);return}
+  if(a==="cah"){const o=["","ok","abs","inc"];const cur=mark(id).cah||"";const nv=o[(o.indexOf(cur)+1)%4];setMark(id,{cah:nv});const nf=nv==="ok"?cahFill(c,id):0;render();if(nf)toast("📓 Cahier complet aussi dans "+nf+" séance(s) intermédiaire(s)");if(nv==="abs")cahCheck(c,id);return}
   if(a==="partTog"&&c){const k=dk(),on=partOn(c,k);c.partSel={...(c.partSel||{}),[k]:!on};await saveClass(c);toast(on?"Séance retirée de la participation":"Séance comptée pour la participation");return render()}
   if(a==="cnNew"){const L=c.cahN=c.cahN||[];const x={id:Date.now().toString(36),date:today(),t:"Correction "+(L.length+1),n:{}};L.push(x);S.cnId=x.id;S.cnDel=null;await saveClass(c);render();const e2=$(".cned");if(e2)e2.scrollIntoView({block:"start"});return}
   if(a==="cnOpen"){S.cnId=S.cnId===id?null:id;S.cnDel=null;return render()}
@@ -2951,7 +2958,7 @@ document.addEventListener("click",async e=>{
     else{const v=+t.dataset.v;let k=0;sorted(c).forEach(s=>{if(typeof x.n[s.id]!=="number"){x.n[s.id]=v;k++}});toast(k+" cahier(s) noté(s) "+v+"/3")}
     clearTimeout(cahCard.t);const cc=c;cahCard.t=setTimeout(()=>saveClass(cc),800);return render()}
   if(a==="homeCah"){FRESH.on=false;S.tab="bilan";saveUI();render();const el=$("#cahCard");if(el){el.classList.remove("shut");el.scrollIntoView({block:"start"})}return}
-  if(a==="cahAll"){let n=0;sorted(c).forEach(s=>{const m=mark(s.id);if((m.p||"P")!=="A"&&!m.cah){setMark(s.id,{cah:"ok"});n++}});toast(n+" cahier(s) marqué(s) complet(s)");return render()}
+  if(a==="cahAll"){let n=0,nf=0;sorted(c).forEach(s=>{const m=mark(s.id);if((m.p||"P")!=="A"&&!m.cah){setMark(s.id,{cah:"ok"});n++;nf+=cahFill(c,s.id)}});toast(n+" cahier(s) marqué(s) complet(s)"+(nf?" · "+nf+" séance(s) intermédiaire(s) complétée(s)":""));return render()}
   if(a==="dec"){const k=t.dataset.k;setMark(id,{[k]:(mark(id)[k]||0)-1});return render()}
   if(a==="q"){const fromPick=t.closest(".pick,.sheet");const delta=(S.undo&&!fromPick)?-1:1;if(delta>0&&qSem(c,id)>=QMAX)return toast("Plafond atteint : 3 points de bonus pour ce semestre.");setMark(id,{q:(mark(id).q||0)+delta});if(delta>0)toast("+0,25 · bonus du semestre : "+(qSem(c,id)*.25).toFixed(2)+" / 3");return render()}
   if(a==="qm"){const fromPick=t.closest(".pick,.sheet");const delta=(S.undo&&!fromPick)?-1:1;setMark(id,{qm:Math.max(0,(mark(id).qm||0)+delta)});if(delta>0)toast("−0,25 sur la note");return render()}
