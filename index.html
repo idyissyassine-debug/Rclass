@@ -441,14 +441,14 @@ const clampN=(v,a,b)=>Math.max(a,Math.min(b,v));
 // Bouton de la séance : compte (ou retire) la séance courante dans les séances de participation
 function partBtn(c){const k=dk(),on=partOn(c,k);return `<button class="btn" data-act="partTog" aria-pressed="${on}" title="Compter cette séance dans la note de participation (méthode par composantes)" style="${on?"border-color:var(--ok);color:var(--ok)":""}">🙋 Participation : ${on?"séance comptée ✓":"compter cette séance"}<br><small style="font-weight:400">${on?"الحصة محتسبة في المشاركة":"احتساب الحصة في المشاركة"}</small></button>`}
 function partOn(c,k){const sel=(c.partSel||{})[k];if(typeof sel==="boolean")return sel;return sorted(c).some(st=>{const m=mark(st.id,k);return m&&((m.plus||0)+(m.nr||0))>0})}
-function compRow(c,s,dates,W,PS){let beh=W.bStart,cah=W.cStart,prev=false,nA=0,nI=0,ps=0,pn=0,exD=0,exN=0;const lates=[];
+function compRow(c,s,dates,W,PS){let beh=W.bStart,cah=W.cStart,cd=0,prev=false,nA=0,nI=0,ps=0,pn=0,exD=0,exN=0;const lates=[];
   dates.forEach((d,i)=>{const m=mark(s.id,d)||{};const k=Math.max(0,m.minus||0);for(let j=0;j<k;j++)beh-=W.b0+j*W.bStep+(prev?W.bRep:0);prev=k>0;
     if(m.p==="R")lates.push(i);exD+=Math.max(0,m.ex||0);exN+=(m.nex||0)+Math.max(0,-(m.ex||0));
-    if(m.cah==="abs"){cah-=W.cAbs+nA*W.cStepC;nA++}else if(m.cah==="inc"){cah-=W.cInc+nI*W.cStepC;nI++}else if(m.cah==="ok")cah+=W.cOk;cah=clampN(cah,W.cMin,W.cMax);
+    const c0=cah;if(m.cah==="abs"){cah-=W.cAbs+nA*W.cStepC;nA++}else if(m.cah==="inc"){cah-=W.cInc+nI*W.cStepC;nI++}else if(m.cah==="ok")cah+=W.cOk;cd+=cah-c0;cah=clampN(cah,W.cMin,W.cMax);
     if(PS.has(d)&&m.p!=="A"){ps+=Math.min(W.pMax,(m.plus||0)*W.pPlus+(m.nr||0)*W.pNr);pn++}});
   for(let g=0;g+2<lates.length;g+=3){const a=lates.slice(g,g+3);beh-=(a[1]===a[0]+1&&a[2]===a[1]+1)?W.late3c:W.late3}
   const r2=v=>Math.round(v*100)/100;
-  return {cBeh:r2(clampN(beh,W.bMin,W.bMax)),cEx:r2(clampN(exD*W.eDone-exN*W.eMiss,W.eMin,W.eMax)),cPart:r2(pn?ps/pn:0),pn,cCah:r2(cah)}}
+  return {cBeh:r2(clampN(beh,W.bMin,W.bMax)),cEx:r2(clampN(exD*W.eDone-exN*W.eMiss,W.eMin,W.eMax)),cPart:r2(pn?ps/pn:0),pn,cCah:r2(cah),cDelta:r2(cd)}}
 
 const S={classes:{},days:{},cid:null,date:today(),tab:"seance",undo:false,sort:{k:"n",d:1},confirmDel:false,pick:null,store:"…",mode:"plan",selStu:null,edSeat:null,edStu:null,follow:true,lastD:1,lastE:"",xid:null,addF:null,wk:null,stu:null,xScope:"all",period:"year",prog:{},pgLvl:null,cancelOpen:false,holEdit:{}};
 let PSUF="";const PR={list:[],cur:null};
@@ -619,9 +619,10 @@ function totals(c,per=S.period){
       if(m.p==="A")A++;if(m.p==="R")R++;ex+=(m.ex||0)-(m.nex||0);exD+=Math.max(0,m.ex||0);exN+=(m.nex||0)+Math.max(0,-(m.ex||0));if(m.cah==="abs")cA++;if(m.cah==="inc")cI++;if(m.cah==="ok")cO++;plus+=m.plus||0;minus+=m.minus||0;nr+=m.nr||0}
     const score=ex*w.wEx+plus*w.wPlus+nr*(w.wNr??DEF.wNr)-minus*w.wMinus-R*w.latePen-cA*w.cahAbs-cI*w.cahInc;
     const bon=(Math.min(QMAX,q1)+Math.min(QMAX,q2))*.25,mal=qm*.25;const C=comp?compRow(c,s,dates,w,PS):null;
-    const act=Math.max(0,Math.min(20,Math.round((comp?C.cBeh+C.cEx+C.cPart+C.cCah:w.base+score*w.step)*4)/4+bon-mal));
     const cv=CN.map(x=>(x.n||{})[s.id]).filter(v=>typeof v==="number"),nCn=cv.length,cn=nCn?Math.round(cv.reduce((a,b)=>a+b,0)/nCn*100)/100:null;
-    const note=w.cahInt&&cn!=null?Math.max(0,Math.min(20,Math.round((act*17/20+cn)*4)/4)):act;
+    if(comp&&cn!=null)C.cCah=Math.round(clampN(cn+C.cDelta,w.cMin,w.cMax)*100)/100;
+    const act=Math.max(0,Math.min(20,Math.round((comp?C.cBeh+C.cEx+C.cPart+C.cCah:w.base+score*w.step)*4)/4+bon-mal));
+    const note=!comp&&w.cahInt&&cn!=null?Math.max(0,Math.min(20,Math.round((act*17/20+cn)*4)/4)):act;
     return {...s,...(C||{}),act,cn,nCn,bon,mal,qm,A,R,ex,nex,exD,exN,plus,minus,nr,cA,cI,cO,score,note,seen,rate:plus+nr?Math.round(plus/(plus+nr)*100):null};
   })};
 }
@@ -1381,12 +1382,12 @@ function viewBilan(c){
   <div class="tools"><button class="btn primary" data-act="csv">Télécharger (CSV / Excel)</button><button class="btn" data-act="copy">Copier les notes</button></div>
   <form class="card form" id="wForm"><h2>Barème des activités</h2>
     <label>Méthode de notation<select id="gm"><option value="pts" ${w.gm!=="comp"?"selected":""}>Barème actuel (points × valeur)</option><option value="comp" ${w.gm==="comp"?"selected":""}>Par composantes : comportement /${w.bMax} · exercices /${w.eMax} · participation /${w.pMax} · cahier /${w.cMax}</option></select></label>
-    <label>Note du cahier /3 (corrections hors séance) dans la note /20<select id="cahInt"><option value="0" ${w.cahInt?"":"selected"}>Non : affichée à part</option><option value="1" ${w.cahInt?"selected":""}>Oui : activités × 17/20 + cahier /3</option></select></label>
+    <label>Note du cahier /3 (corrections hors séance) dans la note /20 — barème actuel seulement<select id="cahInt"><option value="0" ${w.cahInt?"":"selected"}>Non : affichée à part</option><option value="1" ${w.cahInt?"selected":""}>Oui : activités × 17/20 + cahier /3</option></select></label>
     <details ${w.gm==="comp"?"open":""}><summary style="cursor:pointer;font-weight:700">Réglages « par composantes »</summary>
     <p class="hint" style="margin:6px 0">Note = comportement + exercices + participation + cahier (+ bonus ± 0,25), limitée entre 0 et 20, arrondie au quart.
     Comportement : départ ${w.bStart}, chaque écart −${w.b0}, +${w.bStep} par écart de plus dans la même séance, +${w.bRep} si la séance précédente avait déjà un écart ; 3 retards −${w.late3} (−${w.late3c} s'ils sont consécutifs).
     Exercices : +${w.eDone} par exercice fait, −${w.eMiss} par exercice non fait. Participation : chaque séance comptée vaut de 0 à ${w.pMax} (bonne réponse +${w.pPlus}, sans réponse +${w.pNr}), moyenne des séances comptées où l'élève est présent.
-    Cahier : départ ${w.cStart} ; غير متوفر −${w.cAbs}, دروس ناقصة −${w.cInc}, +${w.cStepC} à chaque répétition ; cahier ✓ +${w.cOk}.</p>
+    Cahier : départ = moyenne des corrections hors séance (/3) s'il y en a, sinon ${w.cStart} ; puis غير متوفر −${w.cAbs}, دروس ناقصة −${w.cInc}, +${w.cStepC} à chaque répétition ; cahier ✓ +${w.cOk} ; au plus ${w.cMax}.</p>
     <div class="grid2">${[["bStart","Comportement : départ"],["bMin","Comportement : minimum"],["bMax","Comportement : maximum"],["b0","Écart : retrait"],["bStep","Écart répété dans la séance : + par écart"],["bRep","Écart la séance suivante : +"],["late3","3 retards : retrait"],["late3c","3 retards consécutifs : retrait"],["eMin","Exercices : minimum"],["eMax","Exercices : maximum"],["eDone","Exercice fait : +"],["eMiss","Exercice non fait : −"],["pMax","Participation : maximum par séance"],["pPlus","Bonne réponse : +"],["pNr","Participation sans réponse : +"],["cStart","Cahier : départ"],["cMin","Cahier : minimum"],["cMax","Cahier : maximum"],["cAbs","Cahier غير متوفر : retrait"],["cInc","دروس ناقصة : retrait"],["cStepC","Cahier : + à chaque répétition"],["cOk","Cahier ✓ (corrigé) : +"]].map(([k,l])=>`<label>${l}<input type="number" step="0.01" id="${k}" value="${w[k]}"></label>`).join("")}</div></details>
     <p class="hint" style="margin:0">Points = exercice fait × ${w.wEx} − exercice non fait (✗ Ex) × ${w.wEx} + bonne réponse × ${w.wPlus} + participation sans bonne réponse × ${w.wNr??DEF.wNr} − comportement × ${w.wMinus} − cahier غير متوفر × ${w.cahAbs} − دروس ناقصة × ${w.cahInc}${w.latePen?` − retards × ${w.latePen}`:""}. Note = ${w.base} + points × ${w.step}, limitée entre 0 et 20, arrondie au quart.${w.cahInt?" Puis note finale = note × 17/20 + moyenne du cahier /3 (si le cahier a été corrigé).":""}</p>
     <div class="grid2">
